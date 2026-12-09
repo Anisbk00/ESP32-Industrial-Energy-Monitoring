@@ -1,5 +1,4 @@
-﻿# ESP32-Industrial-Energy-Monitoring
-# ESP32 Industrial Energy Monitoring System
+﻿# ESP32 Industrial Energy Monitoring System
 
 ## Overview
 
