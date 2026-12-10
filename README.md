@@ -1,8 +1,16 @@
 ﻿# ESP32 Industrial Energy Monitoring System
 
-## Overview
+In a team of five, I developed the ESP32 firmware in C++ and integrated the PZEM-004T electrical meter and DHT22 temperature and humidity sensor. The device publishes readings over MQTT and buffers them in flash when the connection drops.
 
-An embedded energy monitoring system developed in C++ using the ESP32 and Arduino framework. The system collects electrical and environmental measurements, transmits data through MQTT, and ensures data continuity during network interruptions using local flash storage.
+```mermaid
+flowchart TD
+  A["PZEM-004T and DHT22"] --> B["ESP32 C++ firmware"]
+  B -->|Connected| C["MQTT broker"]
+  B -->|Offline| D["LittleFS on ESP32"]
+  D -->|Replay after reconnection| C
+```
+
+**Try the offline replay.** With the device publishing, monitor the serial port and subscribe to the configured MQTT topic. Stop the broker and leave the ESP32 powered through several sampling intervals. Watch for `Saved offline` in the serial monitor. Restart the broker and compare the replayed messages on the subscriber with the firmware’s `Offline sync` messages. The saving and replay logic lives in `saveReadingOffline()` and `syncOfflineReadings()` in [the firmware](esp32_littlefs.ino).
 
 ## Features
 
