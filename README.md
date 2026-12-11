@@ -1,6 +1,6 @@
 ﻿# ESP32 Industrial Energy Monitoring System
 
-In a team of five, I developed the ESP32 firmware in C++ and integrated the PZEM-004T electrical meter and DHT22 temperature and humidity sensor. The device publishes readings over MQTT and buffers them in flash when the connection drops.
+developed the ESP32 firmware in C++ and integrated the PZEM-004T electrical meter and DHT22 temperature and humidity sensor. The device publishes readings over MQTT and buffers them in flash when the connection drops.
 
 ```mermaid
 flowchart TD
