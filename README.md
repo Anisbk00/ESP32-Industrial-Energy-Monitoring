@@ -1,88 +1,44 @@
 # ESP32 Industrial Energy Monitoring
 
-This project was developed as part of a team of five working on an industrial energy monitoring and predictive maintenance system.
+I wrote the ESP32 firmware for a five-person project on industrial energy monitoring and predictive maintenance. My part covered sensor integration, MQTT communication and local storage during network outages. This repository contains the firmware. The analytics backend and dashboard were separate parts of the team project.
 
-My responsibility was to develop the ESP32 firmware in C++ and integrate the electrical and environmental sensors.
+When Wi-Fi comes back, the ESP32 has two kinds of readings to send. **How can the dashboard tell a fresh measurement from one recorded during the outage?**
 
-The device collects voltage, current, power, energy consumption, frequency, power factor, temperature and humidity measurements, then publishes them as JSON messages over MQTT.
+## Live readings and offline replay
 
-## How it works
+Every 10 seconds, the ESP32 reads voltage, current, power, energy, frequency and power factor from a PZEM-004T meter, plus temperature and humidity from a DHT22. It publishes the measurements as JSON over MQTT.
 
 ```mermaid
 flowchart TD
-    A[PZEM-004T] --> B[ESP32]
-    C[DHT22] --> B
-    B -->|Connected| D[MQTT Broker]
-    B -->|Offline| E[LittleFS]
-    E -->|Reconnection and replay| D
+    A[PZEM-004T] --> C[ESP32]
+    B[DHT22] --> C
+    C -->|Live and replayed readings| D[MQTT broker]
+    C -->|Offline or publish failed| E[LittleFS]
+    E -->|After reconnection| C
 ```
 
-One of the main challenges I worked on was maintaining data collection during network interruptions.
+When the device detects a lost connection or a publish fails, `saveReadingOffline()` appends one JSON record to `/offline_readings.jsonl`. Once connected, `syncOfflineReadings()` attempts to publish up to 20 saved readings every two seconds.
 
-In an industrial monitoring system, losing connectivity should not mean losing the measurements collected during that period.
+I added **`"replay": true`** to each republished message so a subscriber can distinguish historical samples from live data. The timestamp comes from `millis()`, so it measures time since boot and resets when the ESP32 restarts.
 
-I implemented a local storage mechanism using LittleFS that allows the ESP32 to continue recording measurements while Wi-Fi or MQTT is unavailable.
+## Try it without sensors
 
-Once the connection is restored, the firmware progressively republishes stored measurements. Replayed messages are explicitly marked so that historical data can be distinguished from live readings.
+I added simulation mode to test the MQTT and storage paths with just an ESP32 and a test broker.
 
-## Firmware
+1. Open [esp32_littlefs.ino](esp32_littlefs.ino) in Arduino IDE with the ESP32 Arduino core. Install PZEM004Tv30, DHT Sensor Library, PubSubClient and ArduinoJson.
+2. Set `SIMULATION_MODE` to `true`, configure your test broker and topic in the sketch, then select the board and port and upload.
+3. Open the serial monitor at **115200 baud**. On a device without saved Wi-Fi settings, join the setup access point and open the URL printed in the monitor. The firmware saves Wi-Fi settings in NVS.
+4. Subscribe to the topic configured in `MQTT_TOPIC` and confirm that live readings arrive. Interrupt the ESP32’s Wi-Fi connection without powering down the board until you see several `Saved offline` messages.
+5. Restore Wi-Fi. Match the `Offline sync` entries in the serial monitor with messages carrying `"replay": true` on the subscriber. Live readings should continue without that flag.
 
-The complete firmware is available in [esp32_littlefs.ino](esp32_littlefs.ino).
+For physical sensors, set `SIMULATION_MODE` back to `false`. The sketch uses UART2 at 9600 baud (RX 16, TX 17) for the PZEM-004T and GPIO 4 for the DHT22.
 
-The main functionalities include:
+## Prototype limits
 
-- Electrical measurements using the PZEM-004T.
-- Temperature and humidity acquisition using the DHT22.
-- MQTT communication and automatic reconnection.
-- Offline data storage and synchronization using LittleFS.
-- Persistent configuration using NVS.
-- Device configuration through an embedded web server.
-- Sensor simulation mode for development without physical hardware.
-
-I also included a simulation mode so I could develop and test communication and storage behaviour independently of the sensors.
-
-## Testing offline synchronization
-
-To reproduce a communication interruption:
-
-1. Monitor the ESP32 serial output and subscribe to the MQTT topic.
-2. Stop the MQTT broker for several sampling intervals.
-3. Check that the firmware reports `Saved offline`.
-4. Restart the broker.
-5. Verify the replayed measurements against the `Offline sync` logs.
-
-The two main functions responsible for this behaviour are `saveReadingOffline()` and `syncOfflineReadings()`.
-
-## Hardware and dependencies
-
-| Component | Purpose |
-|---|---|
-| ESP32 | Data acquisition and communication |
-| PZEM-004T | Electrical measurements |
-| DHT22 | Temperature and humidity |
-| MQTT | Data transmission |
-| LittleFS | Local measurement storage |
-| NVS | Persistent device configuration |
-
-The firmware was developed using the Arduino framework for ESP32.
-
-Required libraries:
-
-- PZEM004Tv30
-- DHT Sensor Library
-- PubSubClient
-- ArduinoJson
-
-Configure the board, serial port, Wi-Fi credentials and MQTT broker before uploading the firmware.
+- Storage is finite. The firmware stops appending once the file reaches 200,000 bytes. Periodic cleanup uses a two-hour retention window.
+- MQTT uses QoS 0. Readings sent before the device detects a broken connection can be lost.
+- The prototype skips TLS certificate verification. Enable broker certificate validation before deployment.
 
 ## Related project
 
-Working on industrial telemetry and electrical measurements led me to explore how embedded software can respond to abnormal operating conditions.
-
-I developed [DriveGuard](https://github.com/Anisbk00/DriveGuard), an independent C++17 project focused on motor drive simulation, fault detection, multithreaded telemetry processing and automated software validation.
-
----
-
-This repository contains my firmware contribution to the larger team project. The predictive maintenance backend and monitoring dashboard are maintained separately.
-
-The current prototype does not enforce TLS certificate verification. Certificate validation should be enabled before production deployment.
+In [DriveGuard](https://github.com/Anisbk00/DriveGuard), I use C++17 to replay motor telemetry and test exactly when a drive detects an overcurrent or overtemperature fault.
