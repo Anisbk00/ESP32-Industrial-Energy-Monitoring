@@ -1,30 +1,88 @@
-# ESP32 industrial energy monitoring
+# ESP32 Industrial Energy Monitoring
 
-ESP32 firmware for an industrial energy monitoring and predictive maintenance team project. I developed the C++ firmware and integrated the PZEM-004T electrical meter and DHT22 temperature/humidity sensor.
+This project was developed as part of a team of five working on an industrial energy monitoring and predictive maintenance system.
 
-The device publishes readings as JSON over MQTT. When the connection drops, it stores measurements in LittleFS and replays them after reconnection.
+My responsibility was to develop the ESP32 firmware in C++ and integrate the electrical and environmental sensors.
+
+The device collects voltage, current, power, energy consumption, frequency, power factor, temperature and humidity measurements, then publishes them as JSON messages over MQTT.
+
+## How it works
 
 ```mermaid
 flowchart TD
-    A[PZEM-004T and DHT22] --> B[ESP32]
-    B -->|Connected| C[MQTT broker]
-    B -->|Offline| D[LittleFS]
-    D -->|Reconnect and replay| C
+    A[PZEM-004T] --> B[ESP32]
+    C[DHT22] --> B
+    B -->|Connected| D[MQTT Broker]
+    B -->|Offline| E[LittleFS]
+    E -->|Reconnection and replay| D
 ```
+
+One of the main challenges I worked on was maintaining data collection during network interruptions.
+
+In an industrial monitoring system, losing connectivity should not mean losing the measurements collected during that period.
+
+I implemented a local storage mechanism using LittleFS that allows the ESP32 to continue recording measurements while Wi-Fi or MQTT is unavailable.
+
+Once the connection is restored, the firmware progressively republishes stored measurements. Replayed messages are explicitly marked so that historical data can be distinguished from live readings.
 
 ## Firmware
 
-[esp32_littlefs.ino](esp32_littlefs.ino) contains sensor acquisition, MQTT reconnection, offline storage, configuration through an embedded web server and persistent settings using NVS. A simulation mode is available for development without physical sensors.
+The complete firmware is available in [esp32_littlefs.ino](esp32_littlefs.ino).
 
-To build it, use Arduino IDE with the ESP32 Arduino core, PZEM004Tv30, DHT Sensor Library, PubSubClient and ArduinoJson. The ESP32 core supplies LittleFS, Preferences, WebServer and WiFiClientSecure. Configure the board, serial port, Wi-Fi and broker before uploading.
+The main functionalities include:
 
-## Checking offline replay
+- Electrical measurements using the PZEM-004T.
+- Temperature and humidity acquisition using the DHT22.
+- MQTT communication and automatic reconnection.
+- Offline data storage and synchronization using LittleFS.
+- Persistent configuration using NVS.
+- Device configuration through an embedded web server.
+- Sensor simulation mode for development without physical hardware.
 
-1. Monitor the serial port and subscribe to the configured MQTT topic.
-2. With the device publishing, stop the broker for several sampling intervals.
-3. Look for `Saved offline` in the serial output.
-4. Restart the broker and compare replayed messages with the `Offline sync` logs.
+I also included a simulation mode so I could develop and test communication and storage behaviour independently of the sensors.
 
-The relevant functions are `saveReadingOffline()` and `syncOfflineReadings()`.
+## Testing offline synchronization
 
-This repository contains the firmware portion of the team project, not the complete analytics backend. The prototype does not enforce TLS certificate verification; enable certificate validation before any production deployment.
+To reproduce a communication interruption:
+
+1. Monitor the ESP32 serial output and subscribe to the MQTT topic.
+2. Stop the MQTT broker for several sampling intervals.
+3. Check that the firmware reports `Saved offline`.
+4. Restart the broker.
+5. Verify the replayed measurements against the `Offline sync` logs.
+
+The two main functions responsible for this behaviour are `saveReadingOffline()` and `syncOfflineReadings()`.
+
+## Hardware and dependencies
+
+| Component | Purpose |
+|---|---|
+| ESP32 | Data acquisition and communication |
+| PZEM-004T | Electrical measurements |
+| DHT22 | Temperature and humidity |
+| MQTT | Data transmission |
+| LittleFS | Local measurement storage |
+| NVS | Persistent device configuration |
+
+The firmware was developed using the Arduino framework for ESP32.
+
+Required libraries:
+
+- PZEM004Tv30
+- DHT Sensor Library
+- PubSubClient
+- ArduinoJson
+
+Configure the board, serial port, Wi-Fi credentials and MQTT broker before uploading the firmware.
+
+## Related project
+
+Working on industrial telemetry and electrical measurements led me to explore how embedded software can respond to abnormal operating conditions.
+
+I developed [DriveGuard](https://github.com/Anisbk00/DriveGuard), an independent C++17 project focused on motor drive simulation, fault detection, multithreaded telemetry processing and automated software validation.
+
+---
+
+This repository contains my firmware contribution to the larger team project. The predictive maintenance backend and monitoring dashboard are maintained separately.
+
+The current prototype does not enforce TLS certificate verification. Certificate validation should be enabled before production deployment.
